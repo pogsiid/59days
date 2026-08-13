@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEE 12th Interactive Board (Continuous Global Dates)</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --accent-phy: #38bdf8;
+            --accent-chem: #34d399;
+            --accent-math: #f43f5e;
+            --text: #f8fafc;
+            --sub: #94a3b8;
+            --border: #334155;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin: 0 0 6px 0;
+            color: #f1f5f9;
+        }
+
+        p.sub {
+            color: var(--sub);
+            font-size: 0.85rem;
+            margin: 0 0 8px 0;
+        }
+
+        .sync-status {
+            font-size: 0.75rem;
+            color: var(--accent-chem);
+            display: inline-block;
+            background: rgba(52, 211, 153, 0.1);
+            padding: 4px 10px;
+            border-radius: 12px;
+            border: 1px solid rgba(52, 211, 153, 0.3);
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            align-items: start;
+        }
+
+        .column {
+            background: rgba(30, 41, 59, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            min-height: 500px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .col-header {
+            font-size: 1.1rem;
+            font-weight: 700;
+            padding-bottom: 10px;
+            border-bottom: 2px solid;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .col-phy { border-color: var(--accent-phy); color: var(--accent-phy); }
+        .col-chem { border-color: var(--accent-chem); color: var(--accent-chem); }
+        .col-math { border-color: var(--accent-math); color: var(--accent-math); }
+
+        .card-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-height: 450px;
+            padding-bottom: 20px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            cursor: grab;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+            user-select: none;
+        }
+
+        .card:active {
+            cursor: grabbing;
+        }
+
+        .card.dragging {
+            opacity: 0.4;
+            transform: scale(0.98);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 6px;
+        }
+
+        .card-header input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #38bdf8;
+        }
+
+        .title {
+            font-weight: 600;
+            font-size: 0.95rem;
+            flex: 1;
+        }
+
+        .card.completed .title {
+            text-decoration: line-through;
+            color: var(--sub);
+        }
+
+        .date-badge {
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--sub);
+            width: fit-content;
+            margin-bottom: 4px;
+        }
+
+        .desc {
+            font-size: 0.8rem;
+            color: var(--sub);
+            line-height: 1.3;
+        }
+    </style>
+
+    <!-- FIREBASE SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+    <header>
+        <h1>JEE 12th Drag & Drop Planner</h1>
+        <p class="sub">Continuous schedule starting Aug 13. All subject dates auto-adjust on drag!</p>
+        <div id="sync-status" class="sync-status">⚡ Connecting...</div>
+    </header>
+
+    <div class="board">
+        <div class="column">
+            <div class="col-header col-phy">Physics</div>
+            <div class="card-list" id="physics-list" data-subject="physics"></div>
+        </div>
+
+        <div class="column">
+            <div class="col-header col-chem">Chemistry</div>
+            <div class="card-list" id="chem-list" data-subject="chem"></div>
+        </div>
+
+        <div class="column">
+            <div class="col-header col-math">Mathematics</div>
+            <div class="card-list" id="math-list" data-subject="math"></div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyAFul8CJgLBBU9EQ63l8Q-WFNiii6UmxMA",
+            authDomain: "days-e732c.firebaseapp.com",
+            databaseURL: "https://days-e732c-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "days-e732c",
+            storageBucket: "days-e732c.firebasestorage.app",
+            messagingSenderId: "818316720029",
+            appId: "1:818316720029:web:463ce360e28e0aef3aa174",
+            measurementId: "G-9VENBK3EDH"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const dbRef = firebase.database().ref('jee_boards/user_board');
+
+        // Master start date
+        const START_DATE = new Date(2026, 7, 13); // Aug 13, 2026
+
+        const initialSchedule = [
+            // Physics
+            { id: "p1", days: 4, subject: "physics", title: "Electrostatics & Capacitance", desc: "Coulomb's Law, Field, Potential, Gauss Law, Capacitors.", completed: false },
+            { id: "p2", days: 3, subject: "physics", title: "Current Elec & Magnetism", desc: "Ohm's Law, Kirchhoff's, Biot-Savart, Ampere's Law.", completed: false },
+            { id: "p3", days: 3, subject: "physics", title: "EMI & Alternating Current", desc: "Faraday's Law, Lenz Law, LCR Circuits, Resonance.", completed: false },
+            { id: "p4", days: 4, subject: "physics", title: "Ray & Wave Optics", desc: "Refraction, Lenses, Mirrors, YDSE, Diffraction.", completed: false },
+            { id: "p5", days: 3, subject: "physics", title: "Modern Physics", desc: "Photoelectric Effect, Bohr's Model, Radioactivity.", completed: false },
+            { id: "p6", days: 2, subject: "physics", title: "Semiconductors & Revision", desc: "Diodes, Logic Gates, Quick Formula Revision.", completed: false },
+
+            // Chemistry
+            { id: "c1", days: 3, subject: "chem", title: "Solutions & Electrochem", desc: "Colligative Properties, Nernst Eq, Conductance.", completed: false },
+            { id: "c2", days: 3, subject: "chem", title: "Chemical Kinetics & Surface", desc: "Order of Reaction, Arrhenius, Adsorption, Colloids.", completed: false },
+            { id: "c3", days: 4, subject: "chem", title: "Coordination & d-Block", desc: "IUPAC, Isomerism, CFT, d-Block properties.", completed: false },
+            { id: "c4", days: 5, subject: "chem", title: "Organic 1: Haloalkanes to Aldehydes", desc: "SN1/SN2, Reimer-Tiemann, Aldol, Cannizzaro.", completed: false },
+            { id: "c5", days: 3, subject: "chem", title: "Amines & Biomolecules", desc: "Gabriel Phthalimide, Diazo, Carbohydrates, Proteins.", completed: false },
+            { id: "c6", days: 2, subject: "chem", title: "Salt Analysis & Revision", desc: "Qualitative Analysis, Revision of key reactions.", completed: false },
+
+            // Math
+            { id: "m1", days: 4, subject: "math", title: "Calculus 1: Functions, LCD", desc: "Domain/Range, Continuity, Differentiability.", completed: false },
+            { id: "m2", days: 4, subject: "math", title: "Calculus 2: AOD & Integration", desc: "Monotonicity, Maxima/Minima, Indefinite/Definite.", completed: false },
+            { id: "m3", days: 4, subject: "math", title: "Diff Eq & Area Under Curve", desc: "Variable Separable, Linear DE, Bounded Areas.", completed: false },
+            { id: "m4", days: 4, subject: "math", title: "Vectors & 3D Geometry", desc: "Dot/Cross Product, Lines & Planes in 3D.", completed: false },
+            { id: "m5", days: 3, subject: "math", title: "Matrices, Det & Probability", desc: "System of Equations, Bayes Theorem.", completed: false },
+            { id: "m6", days: 1, subject: "math", title: "Final 12th Consolidation", desc: "Formula review and mock test paper.", completed: false }
+        ];
+
+        let isUpdatingFromLocal = false;
+
+        function formatDateRange(startDate, days) {
+            const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            const endDate = new Date(startDate);
+            endDate.setDate(startDate.getDate() + (days - 1));
+
+            const startStr = `${months[startDate.getMonth()]} ${String(startDate.getDate()).padStart(2, '0')}`;
+            if (days === 1) return startStr;
+
+            if (startDate.getMonth() === endDate.getMonth()) {
+                return `${startStr}-${String(endDate.getDate()).padStart(2, '0')}`;
+            } else {
+                return `${startStr}-${months[endDate.getMonth()]} ${String(endDate.getDate()).padStart(2, '0')}`;
+            }
+        }
+
+        // Global sequential date calculation across all columns (Physics -> Chem -> Math)
+        function recalculateAllDates() {
+            const subjectOrder = ['physics', 'chem', 'math'];
+            let currentDate = new Date(START_DATE);
+
+            subjectOrder.forEach(subj => {
+                const list = document.getElementById(`${subj}-list`);
+                const cards = list.querySelectorAll('.card');
+
+                cards.forEach(card => {
+                    const days = parseInt(card.dataset.days) || 3;
+                    const dateBadge = card.querySelector('.date-badge');
+                    
+                    const dateString = formatDateRange(currentDate, days);
+                    card.dataset.date = dateString;
+                    if (dateBadge) dateBadge.innerText = dateString;
+
+                    // Continuously increment date for the NEXT card across ALL subjects
+                    currentDate.setDate(currentDate.getDate() + days);
+                });
+            });
+        }
+
+        async function saveDataToCloud() {
+            isUpdatingFromLocal = true;
+            
+            recalculateAllDates();
+
+            const cards = document.querySelectorAll('.card');
+            const currentData = [];
+
+            cards.forEach(card => {
+                const parentList = card.closest('.card-list');
+                currentData.push({
+                    id: card.id,
+                    days: parseInt(card.dataset.days) || 3,
+                    date: card.dataset.date,
+                    subject: parentList.dataset.subject,
+                    title: card.querySelector('.title').innerText,
+                    desc: card.querySelector('.desc').innerText,
+                    completed: card.querySelector('input').checked
+                });
+            });
+
+            try {
+                await dbRef.set({ cards: currentData });
+            } catch (err) {
+                console.error("Error saving:", err);
+            } finally {
+                setTimeout(() => { isUpdatingFromLocal = false; }, 400);
+            }
+        }
+
+        function setupRealtimeListener() {
+            dbRef.on('value', snapshot => {
+                if (isUpdatingFromLocal) return;
+
+                document.getElementById('sync-status').innerText = "⚡ Live Cloud Sync Active";
+                const data = snapshot.val();
+
+                if (data && data.cards) {
+                    renderBoardFromData(data.cards);
+                } else {
+                    dbRef.set({ cards: initialSchedule });
+                    renderBoardFromData(initialSchedule);
+                }
+            }, error => {
+                console.error("Database error:", error);
+                document.getElementById('sync-status').innerText = "⚠️ Rules Error (Check Realtime DB Rules)";
+                document.getElementById('sync-status').style.color = "#f43f5e";
+            });
+        }
+
+        function createCardElement(item) {
+            const card = document.createElement('div');
+            card.className = `card ${item.completed ? 'completed' : ''}`;
+            card.draggable = true;
+            card.id = item.id;
+            card.dataset.days = item.days || 3;
+            card.dataset.date = item.date || "";
+
+            card.innerHTML = `
+                <div class="date-badge">${item.date || 'Pending'}</div>
+                <div class="card-header">
+                    <input type="checkbox" ${item.completed ? 'checked' : ''}>
+                    <div class="title">${item.title}</div>
+                </div>
+                <div class="desc">${item.desc}</div>
+            `;
+
+            card.querySelector('input').addEventListener('change', () => {
+                if (card.querySelector('input').checked) {
+                    card.classList.add('completed');
+                } else {
+                    card.classList.remove('completed');
+                }
+                saveDataToCloud();
+            });
+
+            card.addEventListener('dragstart', () => card.classList.add('dragging'));
+            card.addEventListener('dragend', () => {
+                card.classList.remove('dragging');
+                saveDataToCloud();
+            });
+
+            return card;
+        }
+
+        function renderBoardFromData(data) {
+            document.querySelectorAll('.card-list').forEach(list => list.innerHTML = '');
+
+            data.forEach(item => {
+                const list = document.getElementById(`${item.subject}-list`);
+                if (list) {
+                    list.appendChild(createCardElement(item));
+                }
+            });
+
+            recalculateAllDates();
+        }
+
+        const cardLists = document.querySelectorAll('.card-list');
+        cardLists.forEach(list => {
+            list.addEventListener('dragover', e => {
+                e.preventDefault();
+                const draggingCard = document.querySelector('.dragging');
+                if (!draggingCard) return;
+
+                const afterElement = getDragAfterElement(list, e.clientY);
+                if (afterElement == null) {
+                    list.appendChild(draggingCard);
+                } else {
+                    list.insertBefore(draggingCard, afterElement);
+                }
+
+                recalculateAllDates();
+            });
+        });
+
+        function getDragAfterElement(container, y) {
+            const draggableElements = [...container.querySelectorAll('.card:not(.dragging)')];
+
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset: offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        setupRealtimeListener();
+    </script>
+</body>
+</html>
